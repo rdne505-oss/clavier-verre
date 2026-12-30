@@ -20,13 +20,14 @@ import java.util.List;
 class KeyboardView extends View {
     private static final String SHIFT = "SHIFT", DEL = "DEL", SYM = "SYM", SYM2 = "SYM2",
             ABC = "ABC", EMOJI = "EMOJI", SPACE = "SPACE", ENTER = "ENTER",
-            PASTE = "PASTE", LEFT = "LEFT", RIGHT = "RIGHT", HIDE = "HIDE";
+            PASTE = "PASTE", LEFT = "LEFT", RIGHT = "RIGHT", HIDE = "HIDE",
+            TOOLS = "TOOLS", MIC = "MIC", SETTINGS = "SETTINGS";
 
     private static final String[][] LETTERS = {
             {"a", "z", "e", "r", "t", "y", "u", "i", "o", "p"},
             {"q", "s", "d", "f", "g", "h", "j", "k", "l", "m"},
             {SHIFT, "w", "x", "c", "v", "b", "n", "'", DEL},
-            {SYM, ",", EMOJI, SPACE, ".", ENTER}};
+            {SYM, EMOJI, SPACE, ".", ENTER}};
     private static final String[][] SYMBOLS = {
             {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0"},
             {"@", "#", "€", "_", "&", "-", "+", "(", ")", "/"},
@@ -42,6 +43,12 @@ class KeyboardView extends View {
             {"😅", "😭", "😡", "🥺", "😴", "🤔", "🙄", "😱"},
             {"👍", "👎", "👏", "🙏", "💪", "👀", "🔥", "✨"},
             {ABC, "❤️", "💜", "💙", "🎉", "💀", "🌸", DEL}};
+
+    private static final String[][] PANEL = {
+            {PASTE, LEFT, RIGHT},
+            {SETTINGS, HIDE},
+            {ABC}};
+    private static final String HINT_KEYS = "azertyuiopqsdfghjklmwxcvbn'";
 
     private static final class Key {
         final String code;
@@ -61,6 +68,7 @@ class KeyboardView extends View {
     private Key pressed;
     private String[] alternates;
     private float startX;
+    private final Glass glass;
 
     private final Runnable repeat = new Runnable() {
         @Override public void run() {
@@ -84,6 +92,7 @@ class KeyboardView extends View {
         super(service);
         this.service = service;
         dp = getResources().getDisplayMetrics().density;
+        glass = new Glass(service);
         setOnApplyWindowInsetsListener((v, insets) -> {
             bottomInset = insets.getInsets(WindowInsets.Type.navigationBars()).bottom;
             requestLayout();
@@ -96,6 +105,7 @@ class KeyboardView extends View {
         page = numeric ? SYMBOLS : LETTERS;
         imeOptions = options;
         caps = false;
+        glass.reload();
         layoutKeys();
     }
 
@@ -105,7 +115,7 @@ class KeyboardView extends View {
 
     @Override
     protected void onMeasure(int widthSpec, int heightSpec) {
-        setMeasuredDimension(MeasureSpec.getSize(widthSpec), (int) (282 * dp) + bottomInset);
+        setMeasuredDimension(MeasureSpec.getSize(widthSpec), (int) (284 * dp + Math.max(80 * dp, bottomInset + 40 * dp)));
     }
 
     @Override
@@ -115,22 +125,21 @@ class KeyboardView extends View {
 
     private void layoutKeys() {
         keys.clear();
-        float w = getWidth(), bar = 46 * dp, row = 57 * dp, gap = 3 * dp;
+        float w = getWidth(), bar = 52 * dp, row = 58 * dp, gx = 3 * dp, gy = 5.5f * dp;
+        float side = 2.5f * dp;
         if (w == 0) return;
-        String[] tools = {EMOJI, PASTE, LEFT, RIGHT, HIDE};
-        for (int i = 0; i < tools.length; i++) {
-            keys.add(new Key(tools[i], new RectF(i * w / 5 + 10 * dp, 6 * dp,
-                    (i + 1) * w / 5 - 10 * dp, bar - 4 * dp)));
-        }
+        keys.add(new Key(TOOLS, new RectF(8 * dp, 8 * dp, 42 * dp, 42 * dp)));
+        keys.add(new Key(MIC, new RectF(w - 42 * dp, 8 * dp, w - 8 * dp, 42 * dp)));
         for (int y = 0; y < page.length; y++) {
             float total = 0;
             for (String c : page[y]) total += weight(c);
-            float unit = w / Math.max(total, page == EMOJIS ? 8 : 10);
+            float min = page == EMOJIS ? 8 : page == PANEL ? 3 : 10;
+            float unit = (w - 2 * side) / Math.max(total, min);
             float x = (w - total * unit) / 2;
             for (String c : page[y]) {
                 float width = weight(c) * unit;
-                keys.add(new Key(c, new RectF(x + gap, bar + y * row + gap,
-                        x + width - gap, bar + (y + 1) * row - gap)));
+                keys.add(new Key(c, new RectF(x + gx, bar + y * row + gy,
+                        x + width - gx, bar + (y + 1) * row - gy)));
                 x += width;
             }
         }
@@ -138,31 +147,46 @@ class KeyboardView extends View {
     }
 
     private float weight(String c) {
-        if (page == EMOJIS) return 1;
-        if (c.equals(SPACE)) return 4;
+        if (page == EMOJIS || page == PANEL) return 1;
+        if (c.equals(SPACE)) return page == LETTERS ? 5.1f : 4;
         if (c.equals(SHIFT) || c.equals(DEL) || c.equals(SYM2)) return 1.5f;
-        if (c.equals(SYM) || c.equals(ABC)) return page == SYMBOLS2 && c.equals(SYM) ? 1.5f : 1.7f;
-        if (c.equals(ENTER)) return 1.7f;
-        if (c.equals(EMOJI) || c.equals(",") || c.equals(".")) return 1.1f;
+        if (c.equals(SYM) && page == SYMBOLS2) return 1.5f;
+        if (c.equals(SYM) || c.equals(ABC) || c.equals(ENTER)) return page == LETTERS ? 1.5f : 1.7f;
+        if (c.equals(EMOJI) || c.equals(",") || c.equals(".")) return page == LETTERS ? .95f : 1.1f;
         return 1;
     }
 
     private String[] alternatesFor(String code) {
         String list;
         switch (code) {
-            case "a": list = "à â æ 1"; break;
+            case "a": list = "1 à â æ"; break;
             case "z": list = "2"; break;
-            case "e": list = "é è ê ë 3"; break;
+            case "e": list = "3 é è ê ë"; break;
             case "r": list = "4"; break;
             case "t": list = "5"; break;
-            case "y": list = "ÿ 6"; break;
-            case "u": list = "ù û ü 7"; break;
-            case "i": list = "î ï 8"; break;
-            case "o": list = "ô ö œ 9"; break;
+            case "y": list = "6 ÿ"; break;
+            case "u": list = "7 ù û ü"; break;
+            case "i": list = "8 î ï"; break;
+            case "o": list = "9 ô ö œ"; break;
             case "p": list = "0"; break;
-            case "c": list = "ç"; break;
-            case "n": list = "ñ"; break;
-            case ".": list = "? ! … : ;"; break;
+            case "q": list = "@"; break;
+            case "s": list = "#"; break;
+            case "d": list = "€"; break;
+            case "f": list = "_"; break;
+            case "g": list = "&"; break;
+            case "h": list = "-"; break;
+            case "j": list = "+"; break;
+            case "k": list = "("; break;
+            case "l": list = ")"; break;
+            case "m": list = "/"; break;
+            case "w": list = "*"; break;
+            case "x": list = "\""; break;
+            case "c": list = "' ç"; break;
+            case "v": list = ":"; break;
+            case "b": list = ";"; break;
+            case "n": list = "! ñ"; break;
+            case "'": list = "?"; break;
+            case ".": list = ", ? ! … : ;"; break;
             default: return null;
         }
         String[] out = list.split(" ");
@@ -170,29 +194,9 @@ class KeyboardView extends View {
         return out;
     }
 
-    // Plaque de verre : voile translucide, reflet en haut, liseré lumineux.
-    private void glass(Canvas c, RectF r, float radius, int top, int bottom) {
-        paint.setStyle(Paint.Style.FILL);
-        paint.setShadowLayer(5 * dp, 0, 2 * dp, 0x55100838);
-        paint.setShader(new LinearGradient(0, r.top, 0, r.bottom, top, bottom, Shader.TileMode.CLAMP));
-        c.drawRoundRect(r, radius, radius, paint);
-        paint.clearShadowLayer();
-        paint.setShader(new LinearGradient(0, r.top, 0, r.centerY(), 0x40FFFFFF, 0x00FFFFFF,
-                Shader.TileMode.CLAMP));
-        c.drawRoundRect(r.left + 2 * dp, r.top + dp, r.right - 2 * dp, r.centerY(),
-                radius, radius, paint);
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(1.2f * dp);
-        paint.setShader(new LinearGradient(r.left, r.top, r.right, r.bottom,
-                new int[]{0xCCFFFFFF, 0x18FFFFFF, 0x18FFFFFF, 0x88A8E8FF},
-                new float[]{0f, 0.35f, 0.7f, 1f}, Shader.TileMode.CLAMP));
-        c.drawRoundRect(r, radius, radius, paint);
-        paint.setShader(null);
-        paint.setStyle(Paint.Style.FILL);
-    }
-
     private void text(Canvas c, String s, float x, float y, float size, int color) {
         paint.setShader(null);
+        paint.setStyle(Paint.Style.FILL);
         paint.setColor(color);
         paint.setTextSize(size * dp);
         paint.setTextAlign(Paint.Align.CENTER);
@@ -201,68 +205,74 @@ class KeyboardView extends View {
 
     private String label(String code) {
         switch (code) {
-            case SHIFT: return caps ? "⇪" : "⇧";
-            case DEL: return "⌫";
             case SYM: return "?123";
             case SYM2: return "=\\<";
             case ABC: return "ABC";
-            case EMOJI: return "☺";
-            case SPACE: return "Français";
+            case SPACE: return "";
             case PASTE: return "Coller";
-            case LEFT: return "◀";
-            case RIGHT: return "▶";
-            case HIDE: return "▼";
-            case ENTER:
-                int a = imeOptions & EditorInfo.IME_MASK_ACTION;
-                if (a == EditorInfo.IME_ACTION_SEARCH) return "🔍";
-                if (a == EditorInfo.IME_ACTION_SEND) return "➤";
-                if (a == EditorInfo.IME_ACTION_DONE) return "✓";
-                return "↵";
+            case LEFT: return "◂";
+            case RIGHT: return "▸";
+            case HIDE: return "Fermer";
+            case SETTINGS: return "Réglages";
             default: return shift && page == LETTERS ? code.toUpperCase() : code;
         }
     }
 
     @Override
     protected void onDraw(Canvas c) {
-        float w = getWidth(), h = getHeight();
-        paint.setShader(new LinearGradient(0, 0, w, h,
-                new int[]{0xD91B2A6B, 0xD94B2A8F, 0xD9221650}, null, Shader.TileMode.CLAMP));
-        c.drawRect(0, 0, w, h, paint);
-        paint.setShader(new RadialGradient(w * 0.15f, h * 0.2f, w * 0.6f,
-                0x8830C8FF, 0, Shader.TileMode.CLAMP));
-        c.drawRect(0, 0, w, h, paint);
-        paint.setShader(new RadialGradient(w * 0.9f, h * 0.8f, w * 0.7f,
-                0x88FF5FD2, 0, Shader.TileMode.CLAMP));
-        c.drawRect(0, 0, w, h, paint);
-
+        glass.drawPanel(c, getWidth(), getHeight());
         for (Key k : keys) {
             boolean down = k == pressed;
+            boolean round = k.code.equals(TOOLS) || k.code.equals(MIC);
             boolean accent = k.code.equals(ENTER) || (k.code.equals(SHIFT) && (shift || caps));
-            float radius = k.code.equals(SPACE) || k.code.equals(ENTER) ? k.r.height() / 2 : 13 * dp;
-            if (accent) glass(c, k.r, radius, 0xDD7FD4FF, 0xCC8B6CFF);
-            else if (down) glass(c, k.r, radius, 0x99FFFFFF, 0x66B9A6FF);
-            else glass(c, k.r, radius, 0x3DFFFFFF, 0x1FFFFFFF);
-            String s = label(k.code);
-            float size = s.length() > 2 ? 14 : 22;
-            text(c, s, k.r.centerX(), k.r.centerY(), size, 0xFFFFFFFF);
-            String[] alt = page == LETTERS && k.code.matches("[azertyuiop]")
-                    ? alternatesFor(k.code) : null;
-            if (alt != null) {
-                text(c, alt[alt.length - 1], k.r.right - 8 * dp, k.r.top + 9 * dp, 9, 0xBBFFFFFF);
-            }
+            float radius = round ? k.r.height() / 2 : 10 * dp;
+            int tint = down ? 0x66FFFFFF : accent ? 0x669AA4C8 : 0x22FFFFFF;
+            glass.drawKey(c, k.r, radius, tint);
+            drawLabel(c, k);
         }
         if (pressed != null && alternates != null) {
             RectF box = popupBounds();
-            glass(c, box, 16 * dp, 0xF27A63E8, 0xF24A36B0);
+            glass.drawKey(c, box, 14 * dp, 0xAA55576A);
             float cell = box.width() / alternates.length;
             for (int i = 0; i < alternates.length; i++) {
                 float cx = box.left + cell * (i + 0.5f);
                 if (i == choice) {
-                    paint.setColor(0x77FFFFFF);
+                    paint.setShader(null);
+                    paint.setColor(0x66FFFFFF);
                     c.drawCircle(cx, box.centerY(), 18 * dp, paint);
                 }
                 text(c, alternates[i], cx, box.centerY(), 22, 0xFFFFFFFF);
             }
+        }
+    }
+
+    private void drawLabel(Canvas c, Key k) {
+        float x = k.r.centerX(), y = k.r.centerY();
+        switch (k.code) {
+            case TOOLS:
+            case MIC:
+            case SHIFT:
+            case DEL:
+            case EMOJI:
+            case ENTER:
+                int action = imeOptions & EditorInfo.IME_MASK_ACTION;
+                if (k.code.equals(ENTER) && action == EditorInfo.IME_ACTION_SEARCH) {
+                    text(c, "🔍", x, y, 20, 0xFFFFFFFF);
+                } else if (k.code.equals(ENTER) && action == EditorInfo.IME_ACTION_SEND) {
+                    text(c, "➤", x, y, 22, 0xFFFFFFFF);
+                } else {
+                    Icons.draw(c, k.code, x, y, dp, shift || caps, caps);
+                }
+                return;
+            default:
+                String s = label(k.code);
+                text(c, s, x, y, s.length() > 2 ? 15 : 22, 0xFFFFFFFF);
+                if (page == LETTERS && k.code.length() == 1 && HINT_KEYS.contains(k.code)) {
+                    String[] alt = alternatesFor(k.code);
+                    if (alt != null) {
+                        text(c, alt[0], k.r.right - 7 * dp, k.r.top + 9 * dp, 10, 0xCCFFFFFF);
+                    }
+                }
         }
     }
 
@@ -336,6 +346,9 @@ class KeyboardView extends View {
             case ABC: show(LETTERS); break;
             case EMOJI: show(page == EMOJIS ? LETTERS : EMOJIS); break;
             case SPACE: service.space(); break;
+            case TOOLS: show(page == PANEL ? LETTERS : PANEL); break;
+            case MIC: service.voice(); break;
+            case SETTINGS: service.openSettings(); break;
             case ENTER: service.enter(); break;
             case PASTE: service.paste(); break;
             case LEFT: service.moveCursor(false); break;

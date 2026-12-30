@@ -9,6 +9,10 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.10.2' }
+      # La même clé d'une compilation à l'autre, pour installer les mises à jour par-dessus.
+      - uses: actions/cache@v4
+        with: { path: debug.keystore, key: cle-debug-v1 }
+      - run: test -f debug.keystore || keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname CN=Debug
       - run: gradle assembleDebug
       - uses: actions/upload-artifact@v4
         with:

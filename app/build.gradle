@@ -4,10 +4,16 @@ android {
     compileSdk 35
     defaultConfig {
         applicationId 'fr.rd.clavierverre'
-        minSdk 31
+        minSdk 33
         targetSdk 35
-        versionCode 1
-        versionName '1.0'
+        versionCode 2
+        versionName '2.0'
+    }
+    signingConfigs {
+        debug {
+            def key = rootProject.file('debug.keystore')
+            if (key.exists()) storeFile key
+        }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

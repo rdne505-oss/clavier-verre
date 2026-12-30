@@ -2,8 +2,10 @@ package fr.rd.clavierverre;
 
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.Intent;
 import android.graphics.Color;
-import android.graphics.drawable.ColorDrawable;
+import android.graphics.PixelFormat;
+import android.graphics.drawable.GradientDrawable;
 import android.inputmethodservice.InputMethodService;
 import android.text.InputType;
 import android.view.KeyEvent;
@@ -11,10 +13,20 @@ import android.view.View;
 import android.view.Window;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
+import android.view.inputmethod.InputMethodInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.view.inputmethod.InputMethodSubtype;
+import android.widget.Toast;
 
 public class KeyboardService extends InputMethodService {
     private KeyboardView keyboard;
     private long lastSpace;
+
+    @Override
+    public void onCreate() {
+        setTheme(R.style.Clavier);
+        super.onCreate();
+    }
 
     @Override
     public View onCreateInputView() {
@@ -27,12 +39,21 @@ public class KeyboardService extends InputMethodService {
         super.onStartInputView(info, restarting);
         Window w = getWindow().getWindow();
         if (w != null) {
-            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            w.setBackgroundBlurRadius(80);
+            boolean live = Prefs.live(this);
+            float corner = 27 * getResources().getDisplayMetrics().density;
+            GradientDrawable shape = new GradientDrawable();
+            shape.setColor(Color.TRANSPARENT);
+            shape.setCornerRadii(new float[]{corner, corner, corner, corner, 0, 0, 0, 0});
+            w.setFormat(PixelFormat.TRANSLUCENT);
+            w.setBackgroundDrawable(shape);
+            w.setNavigationBarColor(Color.TRANSPARENT);
+            w.setNavigationBarContrastEnforced(false);
+            w.setBackgroundBlurRadius(live ? Prefs.get(this, Prefs.BLUR) * 3 / 2 : 0);
         }
         int type = info.inputType & InputType.TYPE_MASK_CLASS;
         boolean numeric = type == InputType.TYPE_CLASS_NUMBER || type == InputType.TYPE_CLASS_PHONE;
         keyboard.reset(numeric, info.imeOptions);
+        keyboard.invalidate();
         updateCaps();
     }
 
@@ -90,6 +111,23 @@ public class KeyboardService extends InputMethodService {
         } else {
             sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER);
         }
+    }
+
+    void voice() {
+        InputMethodManager manager = getSystemService(InputMethodManager.class);
+        for (InputMethodInfo ime : manager.getEnabledInputMethodList()) {
+            for (InputMethodSubtype subtype : manager.getEnabledInputMethodSubtypeList(ime, true)) {
+                if ("voice".equals(subtype.getMode())) {
+                    switchInputMethod(ime.getId(), subtype);
+                    return;
+                }
+            }
+        }
+        Toast.makeText(this, "Aucune saisie vocale activée", Toast.LENGTH_SHORT).show();
+    }
+
+    void openSettings() {
+        startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     }
 
     void paste() {
