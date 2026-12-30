@@ -24,7 +24,7 @@ final class Prefs {
                     .getInt(key, key.equals(SOUND) ? 0 : 1);
         }
         int fallback = key.equals(BLUR) ? 35 : key.equals(REFRACTION) ? 50
-                : key.equals(OPACITY) ? 45 : key.equals(LIVE) || key.equals(NUMBERS) || key.equals(FLUID) ? 1 : 25;
+                : key.equals(OPACITY) ? 65 : key.equals(LIVE) || key.equals(NUMBERS) ? 1 : key.equals(FLUID) ? 0 : 25;
         return c.getSharedPreferences("reglages", Context.MODE_PRIVATE).getInt(key, fallback);
     }
 

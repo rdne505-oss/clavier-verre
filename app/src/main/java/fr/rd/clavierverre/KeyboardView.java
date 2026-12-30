@@ -295,8 +295,10 @@ class KeyboardView extends View {
 
             boolean round = k.code.equals(TOOLS) || k.code.equals(MIC);
             boolean accent = k.code.equals(ENTER) || (k.code.equals(SHIFT) && (shift || caps));
-            float radius = round ? k.r.height() / 2 : 11 * dp;
-            int base = accent ? 0x669AA4C8 : 0x1FFFFFFF;
+            boolean pill = round || k.code.equals(SPACE) || k.code.equals(ENTER);
+            float radius = pill ? k.r.height() / 2 : Math.min(16 * dp, k.r.width() * 0.46f);
+            // Comme les tuiles d'HyperOS : verre gris au repos, blanc plein quand c'est actif.
+            int base = accent ? 0xE8F2F2F4 : 0x1CFFFFFF;
             int alpha = Math.max(0, Math.min(255, (base >>> 24) + (int) (60 * k.grow)));
             RectF r = new RectF(k.r);
             float swell = (k.code.equals(SPACE) ? 2 : 4) * dp * k.grow;
@@ -347,11 +349,13 @@ class KeyboardView extends View {
             case ENTER:
                 int action = imeOptions & EditorInfo.IME_MASK_ACTION;
                 if (k.code.equals(ENTER) && action == EditorInfo.IME_ACTION_SEARCH) {
-                    text(c, "🔍", x, y, 20, 0xFFFFFFFF);
+                    text(c, "🔍", x, y, 20, 0xFF4A7CF5);
                 } else if (k.code.equals(ENTER) && action == EditorInfo.IME_ACTION_SEND) {
-                    text(c, "➤", x, y, 22, 0xFFFFFFFF);
+                    text(c, "➤", x, y, 22, 0xFF4A7CF5);
                 } else {
-                    Icons.draw(c, k.code, x, y, dp, shift || caps, caps);
+                    boolean lit = k.code.equals(ENTER) || (k.code.equals(SHIFT) && (shift || caps));
+                    Icons.draw(c, k.code, x, y, dp, shift || caps, caps,
+                            lit ? 0xFF4A7CF5 : 0xFFFFFFFF);
                 }
                 return;
             default:

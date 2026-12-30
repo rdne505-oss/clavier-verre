@@ -144,7 +144,7 @@ public class MainActivity extends Activity {
                 break;
             case ABOUT:
                 title.setText("À propos");
-                row("Clavier Verre", "Version 5.0", null);
+                row("Clavier Verre", "Version 6.0", null);
                 row("Confidentialité", "Pas d'accès à Internet. La correction passe par le correcteur du téléphone, "
                         + "qui reçoit les mots à vérifier", null);
                 row("Effet de verre", "Adapté de miuix-glass (Apache 2.0)", null);

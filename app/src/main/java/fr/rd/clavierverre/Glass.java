@@ -50,10 +50,10 @@ final class Glass {
           + "  float flatness = smooth5(sqrt(depth));"
           + "  float slope = min((1.0 - flatness) * 2.2, 1.7);"
           + "  float3 normal = normalize(float3(g * slope, 1.0));"
-          + "  float rim = 1.0 - smoothstep(0.0, 0.38, depth);"
+          + "  float rim = 1.0 - smoothstep(0.0, 0.14, depth);"
           + "  float a1 = max(dot(g, float2(-0.55, -0.83)), 0.0);"
           + "  float a2 = max(dot(g, float2(0.55, 0.83)), 0.0);"
-          + "  float light = rim * (a1 * a1 * 0.6 + a2 * a2 * 0.35 + 0.1);"
+          + "  float light = rim * (a1 * a1 * 0.5 + a2 * a2 * 0.3 + 0.07);"
           + "  if (clearMode > 0.5) {"
           + "    float alpha = clamp(tint.a + light, 0.0, 1.0);"
           + "    float3 c = tint.rgb * tint.a + float3(light);"
@@ -162,10 +162,10 @@ final class Glass {
             }
         }
         // Graphite, avec quelques lueurs pour que la réfraction ait de quoi travailler.
-        p.setShader(new LinearGradient(0, 0, 0, h, 0xFF404148, 0xFF1B1C20, Shader.TileMode.CLAMP));
+        p.setShader(new LinearGradient(0, 0, 0, h, 0xFF202022, 0xFF171718, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, w, h, p);
         float[][] glows = {{0.12f, 0.25f, 0.45f}, {0.85f, 0.45f, 0.5f}, {0.4f, 0.8f, 0.55f}};
-        int[] colors = {0x555A8CFF, 0x449B6CFF, 0x3340C8FF};
+        int[] colors = {0x22FFFFFF, 0x265A8CFF, 0x18FFFFFF};
         for (int i = 0; i < glows.length; i++) {
             p.setShader(new RadialGradient(w * glows[i][0], h * glows[i][1], w * glows[i][2],
                     colors[i], colors[i] & 0x00FFFFFF, Shader.TileMode.CLAMP));
@@ -222,7 +222,7 @@ final class Glass {
             // Simple voile graphite : le flou vient de la fenêtre, derrière.
             int alpha = Prefs.get(context, Prefs.OPACITY) * 230 / 100;
             paint.setShader(null);
-            paint.setColor((alpha << 24) | 0x222329);
+            paint.setColor((alpha << 24) | 0x181819);
         } else {
             paint.setColor(0xFF000000);
             paint.setShader(backdrop());
@@ -253,7 +253,7 @@ final class Glass {
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(0xFF000000);
         paint.setShader(lens);
-        if (!live) paint.setShadowLayer(3 * dp, 0, 1.5f * dp, 0x55000000);
+        if (!live) paint.setShadowLayer(2 * dp, 0, dp, 0x30000000);
         c.drawRoundRect(r, radius, radius, paint);
         paint.clearShadowLayer();
         paint.setShader(null);

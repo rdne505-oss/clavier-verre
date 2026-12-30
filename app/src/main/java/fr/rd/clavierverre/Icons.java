@@ -8,11 +8,11 @@ import android.graphics.Path;
 final class Icons {
     private static final Paint PAINT = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-    static void draw(Canvas c, String code, float x, float y, float dp, boolean shift, boolean caps) {
+    static void draw(Canvas c, String code, float x, float y, float dp, boolean shift, boolean caps, int color) {
         c.save();
         c.translate(x, y);
         c.scale(dp, dp);
-        PAINT.setColor(0xFFFFFFFF);
+        PAINT.setColor(color);
         PAINT.setStrokeWidth(1.8f);
         PAINT.setStrokeCap(Paint.Cap.ROUND);
         PAINT.setStrokeJoin(Paint.Join.ROUND);
