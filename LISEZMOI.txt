@@ -1,0 +1,9 @@
+CLAVIER VERRE - obtenir l'APK
+
+Avec un PC : ouvrir ce dossier dans Android Studio, puis Build > Build APK(s).
+
+Avec GitHub : créer un dépôt, y envoyer tout le contenu de ce dossier
+(y compris .github), ouvrir l'onglet Actions > APK, puis télécharger
+"ClavierVerre-apk".
+
+Sur le téléphone : installer l'APK, ouvrir Clavier Verre, suivre les étapes 1 à 3.
