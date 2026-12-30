@@ -1,6 +1,7 @@
 package fr.rd.clavierverre;
 
 import android.graphics.Canvas;
+import android.media.AudioManager;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.RadialGradient;
@@ -75,6 +76,8 @@ class KeyboardView extends View {
     private String[] alternates;
     private float startX;
     private final Glass glass;
+    private static final String SUGGESTION = "SUG:";
+    private List<String> suggestions = new ArrayList<>();
     private float touchX, touchY;
 
     private final Runnable repeat = new Runnable() {
@@ -131,10 +134,32 @@ class KeyboardView extends View {
 
     private void buzz(int kind) {
         if (Prefs.get(getContext(), Prefs.VIBRATE) == 1) performHapticFeedback(kind);
+        if (kind == HapticFeedbackConstants.KEYBOARD_TAP
+                && Prefs.get(getContext(), Prefs.SOUND) == 1) {
+            getContext().getSystemService(AudioManager.class)
+                    .playSoundEffect(AudioManager.FX_KEY_CLICK, 0.5f);
+        }
     }
 
     private float extraHeight() {
         return Prefs.get(getContext(), Prefs.NUMBERS) == 1 ? 50 * dp * scale() : 0;
+    }
+
+    void setSuggestions(List<String> words) {
+        if (words.equals(suggestions)) return;
+        suggestions = new ArrayList<>(words);
+        layoutSuggestions();
+        invalidate();
+    }
+
+    private void layoutSuggestions() {
+        keys.removeIf(k -> k.code.startsWith(SUGGESTION));
+        if (suggestions.isEmpty() || getWidth() == 0) return;
+        float left = 50 * dp, width = (getWidth() - 2 * left) / suggestions.size();
+        for (int i = 0; i < suggestions.size(); i++) {
+            keys.add(new Key(SUGGESTION + suggestions.get(i), new RectF(left + i * width + 3 * dp,
+                    9 * dp, left + (i + 1) * width - 3 * dp, 41 * dp)));
+        }
     }
 
     void setAutoShift(boolean on) {
@@ -174,6 +199,7 @@ class KeyboardView extends View {
             }
             top += h;
         }
+        layoutSuggestions();
         invalidate();
     }
 
@@ -305,6 +331,13 @@ class KeyboardView extends View {
 
     private void drawLabel(Canvas c, Key k) {
         float x = k.r.centerX(), y = k.r.centerY();
+        if (k.code.startsWith(SUGGESTION)) {
+            String word = k.code.substring(SUGGESTION.length());
+            paint.setTextSize(16 * dp);
+            float size = 16 * Math.min(1, (k.r.width() - 10 * dp) / paint.measureText(word));
+            text(c, word, x, y, size, 0xFFFFFFFF);
+            return;
+        }
         switch (k.code) {
             case TOOLS:
             case MIC:
@@ -392,6 +425,10 @@ class KeyboardView extends View {
     }
 
     private void activate(String code) {
+        if (code.startsWith(SUGGESTION)) {
+            service.pick(code.substring(SUGGESTION.length()));
+            return;
+        }
         switch (code) {
             case SHIFT:
                 long now = System.currentTimeMillis();

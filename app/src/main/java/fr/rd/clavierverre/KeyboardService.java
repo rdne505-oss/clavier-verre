@@ -21,11 +21,25 @@ import android.widget.Toast;
 public class KeyboardService extends InputMethodService {
     private KeyboardView keyboard;
     private long lastSpace;
+    private Corrector corrector;
 
     @Override
     public void onCreate() {
         setTheme(R.style.Clavier);
         super.onCreate();
+        corrector = new Corrector(this, words -> {
+            if (keyboard != null) keyboard.setSuggestions(words);
+        });
+    }
+
+    @Override
+    public void onDestroy() {
+        corrector.close();
+        super.onDestroy();
+    }
+
+    void pick(String word) {
+        corrector.pick(word);
     }
 
     @Override
@@ -62,6 +76,7 @@ public class KeyboardService extends InputMethodService {
     public void onUpdateSelection(int a, int b, int c, int d, int e, int f) {
         super.onUpdateSelection(a, b, c, d, e, f);
         updateCaps();
+        corrector.update();
     }
 
     private void updateCaps() {
@@ -74,12 +89,15 @@ public class KeyboardService extends InputMethodService {
 
     void type(String text) {
         InputConnection ic = getCurrentInputConnection();
-        if (ic != null) ic.commitText(text, 1);
+        if (ic == null) return;
+        if (text.length() == 1 && ".,!?;:".contains(text)) corrector.correct(text);
+        ic.commitText(text, 1);
     }
 
     void space() {
         InputConnection ic = getCurrentInputConnection();
         if (ic == null) return;
+        corrector.correct(" ");
         long now = System.currentTimeMillis();
         CharSequence before = ic.getTextBeforeCursor(2, 0);
         if (Prefs.get(this, Prefs.DOUBLESPACE) == 1 && now - lastSpace < 400 && before != null && before.length() == 2
@@ -94,7 +112,7 @@ public class KeyboardService extends InputMethodService {
     }
 
     void delete() {
-        sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
+        if (!corrector.undo()) sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
     }
 
     void moveCursor(boolean right) {

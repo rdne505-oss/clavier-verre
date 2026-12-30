@@ -12,6 +12,7 @@ import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
+import android.view.textservice.TextServicesManager;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -27,7 +28,7 @@ import java.nio.file.StandardCopyOption;
 
 // Réglages organisés en menu et sous-pages, à la manière des claviers Android.
 public class MainActivity extends Activity {
-    private static final int HOME = 0, PREFERENCES = 1, THEME = 2, VOICE = 3, ABOUT = 4;
+    private static final int HOME = 0, PREFERENCES = 1, THEME = 2, VOICE = 3, ABOUT = 4, CORRECTION = 5;
     private static final int ACCENT = 0xFF8AB4F8, GREY = 0xFF9AA0A6;
 
     private TextView title, back;
@@ -100,6 +101,19 @@ public class MainActivity extends Activity {
                 toggle("Point automatique", "Double espace pour insérer un point", Prefs.DOUBLESPACE);
                 section("Appui sur les touches");
                 toggle("Vibration", "Suit aussi le réglage du téléphone", Prefs.VIBRATE);
+                toggle("Son des touches", null, Prefs.SOUND);
+                break;
+            case CORRECTION:
+                title.setText("Correction du texte");
+                section("Pendant la frappe");
+                toggle("Suggestions", "Proposer des mots au-dessus du clavier", Prefs.SUGGEST);
+                toggle("Correction automatique",
+                        "Corriger à l'espace ; effacer aussitôt pour annuler", Prefs.AUTOCORRECT);
+                if (!getSystemService(TextServicesManager.class).isSpellCheckerEnabled()) {
+                    row("Correcteur du téléphone désactivé",
+                            "Active le correcteur orthographique dans les réglages Android, "
+                            + "rubrique Langues et saisie", null);
+                }
                 break;
             case THEME:
                 title.setText("Thème");
@@ -130,8 +144,9 @@ public class MainActivity extends Activity {
                 break;
             case ABOUT:
                 title.setText("À propos");
-                row("Clavier Verre", "Version 4.0", null);
-                row("Confidentialité", "L'application n'a pas l'autorisation d'accéder à Internet", null);
+                row("Clavier Verre", "Version 5.0", null);
+                row("Confidentialité", "Pas d'accès à Internet. La correction passe par le correcteur du téléphone, "
+                        + "qui reçoit les mots à vérifier", null);
                 row("Effet de verre", "Adapté de miuix-glass (Apache 2.0)", null);
                 break;
             default:
@@ -144,6 +159,8 @@ public class MainActivity extends Activity {
                 section("Clavier");
                 row("Préférences", "Touches, saisie, vibration", () -> open(PREFERENCES));
                 row("Thème", "Verre, flou, fond", () -> open(THEME));
+                row("Correction du texte", "Suggestions, correction automatique",
+                        () -> open(CORRECTION));
                 row("Saisie vocale", null, () -> open(VOICE));
                 row("À propos", null, () -> open(ABOUT));
         }
