@@ -13,40 +13,81 @@ import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.RuntimeShader;
 import android.graphics.Shader;
+import android.os.SystemClock;
 
 import java.io.IOException;
 
 // Fond flouté + touches qui le réfractent comme des lentilles.
 final class Glass {
+    // Profil du bord, réfraction et double éclairage adaptés de miuix-glass
+    // (Copyright 2026 compose-miuix-ui contributors, Apache-2.0), modifiés.
     private static final String LENS =
             "uniform shader bg;"
           + "uniform float2 center;"
           + "uniform float2 halfSize;"
           + "uniform float radius;"
           + "uniform float bevel;"
-          + "uniform float strength;"
+          + "uniform float thickness;"
+          + "uniform float clearMode;"
           + "uniform float4 tint;"
           + "float sdf(float2 p) {"
           + "  float2 q = abs(p) - halfSize + radius;"
           + "  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;"
           + "}"
+          + "float smooth5(float t) {"
+          + "  t = clamp(mix(0.5, 1.0, t), 0.0, 1.0);"
+          + "  t = t * t * t * (t * (t * 6.0 - 15.0) + 10.0);"
+          + "  return (t - 0.5) * 2.0;"
+          + "}"
           + "half4 main(float2 pos) {"
           + "  float2 p = pos - center;"
           + "  float d = sdf(p);"
-          + "  float2 n = normalize(float2("
-          + "      sdf(p + float2(1.0, 0.0)) - sdf(p - float2(1.0, 0.0)),"
-          + "      sdf(p + float2(0.0, 1.0)) - sdf(p - float2(0.0, 1.0))) + 0.00001);"
-          + "  float edge = clamp(1.0 + d / bevel, 0.0, 1.0);"
-          + "  float2 bend = n * (edge * edge * strength);"
+          + "  float2 g = float2("
+          + "      sdf(p + float2(0.5, 0.0)) - sdf(p - float2(0.5, 0.0)),"
+          + "      sdf(p + float2(0.0, 0.5)) - sdf(p - float2(0.0, 0.5)));"
+          + "  g /= max(length(g), 0.0001);"
+          + "  float depth = clamp(-d / bevel, 0.0, 1.0);"
+          + "  float flatness = smooth5(sqrt(depth));"
+          + "  float slope = min((1.0 - flatness) * 2.2, 1.7);"
+          + "  float3 normal = normalize(float3(g * slope, 1.0));"
+          + "  float rim = 1.0 - smoothstep(0.0, 0.38, depth);"
+          + "  float a1 = max(dot(g, float2(-0.55, -0.83)), 0.0);"
+          + "  float a2 = max(dot(g, float2(0.55, 0.83)), 0.0);"
+          + "  float light = rim * (a1 * a1 * 0.6 + a2 * a2 * 0.35 + 0.1);"
+          + "  if (clearMode > 0.5) {"
+          + "    float alpha = clamp(tint.a + light, 0.0, 1.0);"
+          + "    float3 c = tint.rgb * tint.a + float3(light);"
+          + "    return half4(half3(min(c, float3(alpha))), half(alpha));"
+          + "  }"
+          + "  float3 ray = refract(float3(0.0, 0.0, -1.0), normal, 0.667);"
+          + "  float2 bend = ray.xy * thickness;"
           + "  float3 col = float3("
-          + "      bg.eval(pos - bend * 1.12).r,"
-          + "      bg.eval(pos - bend).g,"
-          + "      bg.eval(pos - bend * 0.88).b);"
+          + "      bg.eval(pos + bend * 1.1).r,"
+          + "      bg.eval(pos + bend).g,"
+          + "      bg.eval(pos + bend * 0.9).b);"
+          + "  float grey = dot(col, float3(0.213, 0.715, 0.072));"
+          + "  col = mix(float3(grey), col, 1.35);"
           + "  col = mix(col, tint.rgb, tint.a);"
-          + "  float rim = smoothstep(0.65, 1.0, edge);"
-          + "  float light = max(dot(n, float2(-0.35, -0.94)), 0.0) * 0.42"
-          + "              + max(dot(n, float2(0.35, 0.94)), 0.0) * 0.14 + 0.04;"
-          + "  col += rim * light;"
+          + "  col += light * (1.0 - 0.4 * grey);"
+          + "  return half4(half3(clamp(col, 0.0, 1.0)), 1.0);"
+          + "}";
+
+    // Fond fluide : des taches de couleur qui dérivent lentement.
+    private static final String FLUID =
+            "uniform float2 size;"
+          + "uniform float time;"
+          + "float3 blob(float3 col, float2 uv, float2 c, float3 tone) {"
+          + "  float2 d = (uv - c) * float2(1.0, size.y / size.x);"
+          + "  return mix(col, tone, exp(-dot(d, d) * 9.0) * 0.85);"
+          + "}"
+          + "half4 main(float2 pos) {"
+          + "  float2 uv = pos / size;"
+          + "  float t = time * 0.35;"
+          + "  float3 col = float3(0.08, 0.08, 0.14);"
+          + "  col = blob(col, uv, float2(0.2 + 0.18 * sin(t), 0.25 + 0.2 * cos(t * 1.3)), float3(0.18, 0.42, 0.95));"
+          + "  col = blob(col, uv, float2(0.8 + 0.15 * cos(t * 0.8), 0.3 + 0.25 * sin(t * 1.1)), float3(0.55, 0.28, 0.9));"
+          + "  col = blob(col, uv, float2(0.55 + 0.3 * sin(t * 0.6), 0.85 + 0.12 * cos(t)), float3(0.9, 0.3, 0.65));"
+          + "  col = blob(col, uv, float2(0.15 + 0.2 * cos(t * 0.9), 0.8 + 0.15 * sin(t * 0.7)), float3(0.1, 0.65, 0.65));"
           + "  return half4(half3(col), 1.0);"
           + "}";
 
@@ -57,7 +98,8 @@ final class Glass {
     private final Path panel = new Path();
     private BitmapShader background;
     private String built = "";
-    private boolean live;
+    private boolean live, fluid;
+    private final RuntimeShader flow = new RuntimeShader(FLUID);
 
     Glass(Context context) {
         this.context = context;
@@ -67,6 +109,15 @@ final class Glass {
     void reload() {
         built = "";
         live = Prefs.live(context);
+        fluid = !live && Prefs.get(context, Prefs.FLUID) == 1 && !Prefs.image(context).exists();
+    }
+
+    boolean animated() {
+        return fluid;
+    }
+
+    private Shader backdrop() {
+        return fluid ? flow : background;
     }
 
     private void build(int w, int h) {
@@ -156,7 +207,12 @@ final class Glass {
     }
 
     void drawPanel(Canvas c, int w, int h) {
-        if (!live) build(w, h);
+        if (fluid) {
+            flow.setFloatUniform("size", w, h);
+            flow.setFloatUniform("time", (SystemClock.uptimeMillis() % 3600000L) / 1000f);
+        } else if (!live) {
+            build(w, h);
+        }
         float corner = 27 * dp;
         RectF r = new RectF(0, 0, w, h + corner);
         panel.reset();
@@ -169,7 +225,7 @@ final class Glass {
             paint.setColor((alpha << 24) | 0x222329);
         } else {
             paint.setColor(0xFF000000);
-            paint.setShader(background);
+            paint.setShader(backdrop());
         }
         c.drawPath(panel, paint);
         paint.setShader(null);
@@ -179,39 +235,25 @@ final class Glass {
         c.drawPath(panel, paint);
     }
 
-    private void drawClearKey(Canvas c, RectF r, float radius, int tint) {
-        paint.setStyle(Paint.Style.FILL);
-        paint.setShader(null);
-        paint.setColor(tint);
-        c.drawRoundRect(r, radius, radius, paint);
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(1.3f * dp);
-        paint.setColor(0xFF000000);
-        paint.setShader(new LinearGradient(0, r.top, 0, r.bottom,
-                new int[]{0x99FFFFFF, 0x14FFFFFF, 0x14FFFFFF, 0x44FFFFFF},
-                new float[]{0f, 0.3f, 0.75f, 1f}, Shader.TileMode.CLAMP));
-        c.drawRoundRect(r, radius, radius, paint);
-        paint.setShader(null);
-        paint.setStyle(Paint.Style.FILL);
-    }
-
     void drawKey(Canvas c, RectF r, float radius, int tint) {
+        // En mode transparent le shader ne lit pas "bg", mais il doit quand même être fourni.
+        lens.setInputShader("bg", live ? flow : backdrop());
         if (live) {
-            drawClearKey(c, r, radius, tint);
-            return;
+            flow.setFloatUniform("size", 1, 1);
+            flow.setFloatUniform("time", 0);
         }
-        lens.setInputShader("bg", background);
         lens.setFloatUniform("center", r.centerX(), r.centerY());
         lens.setFloatUniform("halfSize", r.width() / 2, r.height() / 2);
         lens.setFloatUniform("radius", radius);
-        lens.setFloatUniform("bevel", 11 * dp);
-        lens.setFloatUniform("strength", Prefs.get(context, Prefs.REFRACTION) * 0.28f * dp);
+        lens.setFloatUniform("bevel", 12 * dp);
+        lens.setFloatUniform("thickness", Prefs.get(context, Prefs.REFRACTION) * 0.7f * dp);
+        lens.setFloatUniform("clearMode", live ? 1 : 0);
         lens.setFloatUniform("tint", ((tint >> 16) & 255) / 255f, ((tint >> 8) & 255) / 255f,
                 (tint & 255) / 255f, (tint >>> 24) / 255f);
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(0xFF000000);
         paint.setShader(lens);
-        paint.setShadowLayer(3 * dp, 0, 1.5f * dp, 0x66000000);
+        if (!live) paint.setShadowLayer(3 * dp, 0, 1.5f * dp, 0x55000000);
         c.drawRoundRect(r, radius, radius, paint);
         paint.clearShadowLayer();
         paint.setShader(null);

@@ -7,11 +7,12 @@ import java.io.File;
 
 final class Prefs {
     static final String BLUR = "blur", REFRACTION = "refraction", DIM = "dim",
-            OPACITY = "opacity", LIVE = "live";
+            OPACITY = "opacity", LIVE = "live",
+            NUMBERS = "numbers", FLUID = "fluid";
 
     static int get(Context c, String key) {
         int fallback = key.equals(BLUR) ? 35 : key.equals(REFRACTION) ? 50
-                : key.equals(OPACITY) ? 45 : key.equals(LIVE) ? 1 : 25;
+                : key.equals(OPACITY) ? 45 : key.equals(LIVE) || key.equals(NUMBERS) || key.equals(FLUID) ? 1 : 25;
         return c.getSharedPreferences("reglages", Context.MODE_PRIVATE).getInt(key, fallback);
     }
 

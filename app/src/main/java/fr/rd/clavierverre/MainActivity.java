@@ -53,6 +53,8 @@ public class MainActivity extends Activity {
                     + "(économie d'énergie ou réglage système).");
             box.addView(warning);
         }
+        toggle("Rangée de chiffres", Prefs.NUMBERS);
+        toggle("Fond fluide animé (mode non transparent, sans image)", Prefs.FLUID);
         slider("Intensité du flou", Prefs.BLUR);
         slider("Opacité du fond (mode transparent)", Prefs.OPACITY);
         slider("Réfraction du verre (mode non transparent)", Prefs.REFRACTION);
@@ -75,6 +77,18 @@ public class MainActivity extends Activity {
         b.setText(label);
         b.setOnClickListener(v -> action.run());
         box.addView(b);
+    }
+
+    private void toggle(String label, String key) {
+        Switch s = new Switch(this);
+        s.setText(label);
+        s.setPadding(0, 30, 0, 0);
+        s.setChecked(Prefs.get(this, key) == 1);
+        s.setOnCheckedChangeListener((v, on) -> {
+            Prefs.set(this, key, on ? 1 : 0);
+            refresh();
+        });
+        box.addView(s);
     }
 
     private void slider(String label, String key) {

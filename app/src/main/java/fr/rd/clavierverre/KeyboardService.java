@@ -53,6 +53,7 @@ public class KeyboardService extends InputMethodService {
         int type = info.inputType & InputType.TYPE_MASK_CLASS;
         boolean numeric = type == InputType.TYPE_CLASS_NUMBER || type == InputType.TYPE_CLASS_PHONE;
         keyboard.reset(numeric, info.imeOptions);
+        keyboard.requestLayout();
         keyboard.invalidate();
         updateCaps();
     }

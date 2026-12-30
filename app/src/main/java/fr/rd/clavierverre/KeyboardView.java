@@ -4,7 +4,9 @@ import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.RadialGradient;
+import android.graphics.RadialGradient;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.Shader;
 import android.os.Handler;
 import android.os.Looper;
@@ -28,6 +30,9 @@ class KeyboardView extends View {
             {"q", "s", "d", "f", "g", "h", "j", "k", "l", "m"},
             {SHIFT, "w", "x", "c", "v", "b", "n", "'", DEL},
             {SYM, EMOJI, SPACE, ".", ENTER}};
+    private static final String[][] LETTERS_NUM = {
+            {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0"},
+            LETTERS[0], LETTERS[1], LETTERS[2], LETTERS[3]};
     private static final String[][] SYMBOLS = {
             {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0"},
             {"@", "#", "€", "_", "&", "-", "+", "(", ")", "/"},
@@ -53,6 +58,7 @@ class KeyboardView extends View {
     private static final class Key {
         final String code;
         final RectF r;
+        float grow, speed;
         Key(String code, RectF r) { this.code = code; this.r = r; }
     }
 
@@ -69,6 +75,7 @@ class KeyboardView extends View {
     private String[] alternates;
     private float startX;
     private final Glass glass;
+    private float touchX, touchY;
 
     private final Runnable repeat = new Runnable() {
         @Override public void run() {
@@ -102,11 +109,23 @@ class KeyboardView extends View {
 
     void reset(boolean numeric, int options) {
         cancelPress();
-        page = numeric ? SYMBOLS : LETTERS;
+        page = numeric ? SYMBOLS : letters();
         imeOptions = options;
         caps = false;
         glass.reload();
         layoutKeys();
+    }
+
+    private String[][] letters() {
+        return Prefs.get(getContext(), Prefs.NUMBERS) == 1 ? LETTERS_NUM : LETTERS;
+    }
+
+    private boolean isLetters() {
+        return page == LETTERS || page == LETTERS_NUM;
+    }
+
+    private float extraHeight() {
+        return Prefs.get(getContext(), Prefs.NUMBERS) == 1 ? 50 * dp : 0;
     }
 
     void setAutoShift(boolean on) {
@@ -115,7 +134,7 @@ class KeyboardView extends View {
 
     @Override
     protected void onMeasure(int widthSpec, int heightSpec) {
-        setMeasuredDimension(MeasureSpec.getSize(widthSpec), (int) (284 * dp + Math.max(80 * dp, bottomInset + 40 * dp)));
+        setMeasuredDimension(MeasureSpec.getSize(widthSpec), (int) (284 * dp + extraHeight() + Math.max(80 * dp, bottomInset + 40 * dp)));
     }
 
     @Override
@@ -130,7 +149,10 @@ class KeyboardView extends View {
         if (w == 0) return;
         keys.add(new Key(TOOLS, new RectF(8 * dp, 8 * dp, 42 * dp, 42 * dp)));
         keys.add(new Key(MIC, new RectF(w - 42 * dp, 8 * dp, w - 8 * dp, 42 * dp)));
+        // La hauteur reste la même sur toutes les pages.
+        float top = bar, height = (4 * row + extraHeight()) / page.length;
         for (int y = 0; y < page.length; y++) {
+            float h = page == LETTERS_NUM ? (y == 0 ? 50 * dp : row) : height;
             float total = 0;
             for (String c : page[y]) total += weight(c);
             float min = page == EMOJIS ? 8 : page == PANEL ? 3 : 10;
@@ -138,21 +160,21 @@ class KeyboardView extends View {
             float x = (w - total * unit) / 2;
             for (String c : page[y]) {
                 float width = weight(c) * unit;
-                keys.add(new Key(c, new RectF(x + gx, bar + y * row + gy,
-                        x + width - gx, bar + (y + 1) * row - gy)));
+                keys.add(new Key(c, new RectF(x + gx, top + gy, x + width - gx, top + h - gy)));
                 x += width;
             }
+            top += h;
         }
         invalidate();
     }
 
     private float weight(String c) {
         if (page == EMOJIS || page == PANEL) return 1;
-        if (c.equals(SPACE)) return page == LETTERS ? 5.1f : 4;
+        if (c.equals(SPACE)) return isLetters() ? 5.1f : 4;
         if (c.equals(SHIFT) || c.equals(DEL) || c.equals(SYM2)) return 1.5f;
         if (c.equals(SYM) && page == SYMBOLS2) return 1.5f;
-        if (c.equals(SYM) || c.equals(ABC) || c.equals(ENTER)) return page == LETTERS ? 1.5f : 1.7f;
-        if (c.equals(EMOJI) || c.equals(",") || c.equals(".")) return page == LETTERS ? .95f : 1.1f;
+        if (c.equals(SYM) || c.equals(ABC) || c.equals(ENTER)) return isLetters() ? 1.5f : 1.7f;
+        if (c.equals(EMOJI) || c.equals(",") || c.equals(".")) return isLetters() ? .95f : 1.1f;
         return 1;
     }
 
@@ -189,6 +211,11 @@ class KeyboardView extends View {
             case ".": list = ", ? ! … : ;"; break;
             default: return null;
         }
+        // Avec la rangée de chiffres, l'appui long donne directement l'accent.
+        if (page == LETTERS_NUM && !list.isEmpty() && Character.isDigit(list.charAt(0))) {
+            list = list.substring(1).trim();
+            if (list.isEmpty()) return null;
+        }
         String[] out = list.split(" ");
         if (shift) for (int i = 0; i < out.length; i++) out[i] = out[i].toUpperCase();
         return out;
@@ -214,22 +241,43 @@ class KeyboardView extends View {
             case RIGHT: return "▸";
             case HIDE: return "Fermer";
             case SETTINGS: return "Réglages";
-            default: return shift && page == LETTERS ? code.toUpperCase() : code;
+            default: return shift && isLetters() ? code.toUpperCase() : code;
         }
     }
 
     @Override
     protected void onDraw(Canvas c) {
         glass.drawPanel(c, getWidth(), getHeight());
+        boolean moving = false;
         for (Key k : keys) {
             boolean down = k == pressed;
+            // Ressort : la touche gonfle sous le doigt puis rebondit comme une goutte.
+            float target = down ? 1 : 0;
+            k.speed = (k.speed + (target - k.grow) * 0.28f) * 0.68f;
+            k.grow += k.speed;
+            if (Math.abs(k.speed) > 0.002f || Math.abs(target - k.grow) > 0.002f) moving = true;
+            else k.grow = target;
+
             boolean round = k.code.equals(TOOLS) || k.code.equals(MIC);
             boolean accent = k.code.equals(ENTER) || (k.code.equals(SHIFT) && (shift || caps));
-            float radius = round ? k.r.height() / 2 : 10 * dp;
-            int tint = down ? 0x66FFFFFF : accent ? 0x669AA4C8 : 0x22FFFFFF;
-            glass.drawKey(c, k.r, radius, tint);
+            float radius = round ? k.r.height() / 2 : 11 * dp;
+            int base = accent ? 0x669AA4C8 : 0x1FFFFFFF;
+            int alpha = Math.max(0, Math.min(255, (base >>> 24) + (int) (60 * k.grow)));
+            RectF r = new RectF(k.r);
+            float swell = (k.code.equals(SPACE) ? 2 : 4) * dp * k.grow;
+            r.inset(-swell, -swell * 1.25f);
+            glass.drawKey(c, r, radius + swell, (alpha << 24) | (base & 0xFFFFFF));
+            if (down) {
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(0xFF000000);
+                paint.setShader(new RadialGradient(touchX, touchY, 46 * dp,
+                        0x66FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+                c.drawRoundRect(r, radius + swell, radius + swell, paint);
+                paint.setShader(null);
+            }
             drawLabel(c, k);
         }
+        if (moving || glass.animated()) postInvalidateOnAnimation();
         if (pressed != null && alternates != null) {
             RectF box = popupBounds();
             glass.drawKey(c, box, 14 * dp, 0xAA55576A);
@@ -267,7 +315,7 @@ class KeyboardView extends View {
             default:
                 String s = label(k.code);
                 text(c, s, x, y, s.length() > 2 ? 15 : 22, 0xFFFFFFFF);
-                if (page == LETTERS && k.code.length() == 1 && HINT_KEYS.contains(k.code)) {
+                if (isLetters() && k.code.length() == 1 && HINT_KEYS.contains(k.code)) {
                     String[] alt = alternatesFor(k.code);
                     if (alt != null) {
                         text(c, alt[0], k.r.right - 7 * dp, k.r.top + 9 * dp, 10, 0xCCFFFFFF);
@@ -298,6 +346,8 @@ class KeyboardView extends View {
     private void press(float x, float y, int id) {
         pointer = id;
         pressed = find(x, y);
+        touchX = x;
+        touchY = y;
         startX = x;
         longUsed = cursorMode = false;
         if (pressed == null) return;
@@ -343,10 +393,10 @@ class KeyboardView extends View {
                 break;
             case SYM: show(SYMBOLS); break;
             case SYM2: show(SYMBOLS2); break;
-            case ABC: show(LETTERS); break;
-            case EMOJI: show(page == EMOJIS ? LETTERS : EMOJIS); break;
+            case ABC: show(letters()); break;
+            case EMOJI: show(page == EMOJIS ? letters() : EMOJIS); break;
             case SPACE: service.space(); break;
-            case TOOLS: show(page == PANEL ? LETTERS : PANEL); break;
+            case TOOLS: show(page == PANEL ? letters() : PANEL); break;
             case MIC: service.voice(); break;
             case SETTINGS: service.openSettings(); break;
             case ENTER: service.enter(); break;
@@ -376,6 +426,9 @@ class KeyboardView extends View {
             int p = e.findPointerIndex(pointer);
             if (p < 0) return true;
             float x = e.getX(p);
+            touchX = x;
+            touchY = e.getY(p);
+            invalidate();
             if (alternates != null) {
                 RectF box = popupBounds();
                 choice = Math.max(0, Math.min(alternates.length - 1,
