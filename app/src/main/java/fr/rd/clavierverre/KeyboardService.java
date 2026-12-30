@@ -68,7 +68,8 @@ public class KeyboardService extends InputMethodService {
         InputConnection ic = getCurrentInputConnection();
         EditorInfo info = getCurrentInputEditorInfo();
         if (ic == null || info == null || keyboard == null) return;
-        keyboard.setAutoShift(ic.getCursorCapsMode(info.inputType) != 0);
+        keyboard.setAutoShift(Prefs.get(this, Prefs.AUTOCAPS) == 1
+                && ic.getCursorCapsMode(info.inputType) != 0);
     }
 
     void type(String text) {
@@ -81,7 +82,7 @@ public class KeyboardService extends InputMethodService {
         if (ic == null) return;
         long now = System.currentTimeMillis();
         CharSequence before = ic.getTextBeforeCursor(2, 0);
-        if (now - lastSpace < 400 && before != null && before.length() == 2
+        if (Prefs.get(this, Prefs.DOUBLESPACE) == 1 && now - lastSpace < 400 && before != null && before.length() == 2
                 && before.charAt(1) == ' ' && Character.isLetterOrDigit(before.charAt(0))) {
             ic.deleteSurroundingText(1, 0);
             ic.commitText(". ", 1);

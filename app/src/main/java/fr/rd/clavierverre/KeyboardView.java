@@ -90,7 +90,7 @@ class KeyboardView extends View {
         if (alternates != null) {
             choice = 0;
             longUsed = true;
-            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            buzz(HapticFeedbackConstants.LONG_PRESS);
             invalidate();
         }
     };
@@ -124,8 +124,17 @@ class KeyboardView extends View {
         return page == LETTERS || page == LETTERS_NUM;
     }
 
+    // Hauteur des touches : de 85 % à 115 %.
+    private float scale() {
+        return 0.85f + Prefs.get(getContext(), Prefs.HEIGHT) * 0.003f;
+    }
+
+    private void buzz(int kind) {
+        if (Prefs.get(getContext(), Prefs.VIBRATE) == 1) performHapticFeedback(kind);
+    }
+
     private float extraHeight() {
-        return Prefs.get(getContext(), Prefs.NUMBERS) == 1 ? 50 * dp : 0;
+        return Prefs.get(getContext(), Prefs.NUMBERS) == 1 ? 50 * dp * scale() : 0;
     }
 
     void setAutoShift(boolean on) {
@@ -134,7 +143,7 @@ class KeyboardView extends View {
 
     @Override
     protected void onMeasure(int widthSpec, int heightSpec) {
-        setMeasuredDimension(MeasureSpec.getSize(widthSpec), (int) (284 * dp + extraHeight() + Math.max(80 * dp, bottomInset + 40 * dp)));
+        setMeasuredDimension(MeasureSpec.getSize(widthSpec), (int) (52 * dp + 232 * dp * scale() + extraHeight() + Math.max(80 * dp, bottomInset + 40 * dp)));
     }
 
     @Override
@@ -144,7 +153,7 @@ class KeyboardView extends View {
 
     private void layoutKeys() {
         keys.clear();
-        float w = getWidth(), bar = 52 * dp, row = 58 * dp, gx = 3 * dp, gy = 5.5f * dp;
+        float w = getWidth(), bar = 52 * dp, row = 58 * dp * scale(), gx = 3 * dp, gy = 5.5f * dp;
         float side = 2.5f * dp;
         if (w == 0) return;
         keys.add(new Key(TOOLS, new RectF(8 * dp, 8 * dp, 42 * dp, 42 * dp)));
@@ -152,7 +161,7 @@ class KeyboardView extends View {
         // La hauteur reste la même sur toutes les pages.
         float top = bar, height = (4 * row + extraHeight()) / page.length;
         for (int y = 0; y < page.length; y++) {
-            float h = page == LETTERS_NUM ? (y == 0 ? 50 * dp : row) : height;
+            float h = page == LETTERS_NUM ? (y == 0 ? 50 * dp * scale() : row) : height;
             float total = 0;
             for (String c : page[y]) total += weight(c);
             float min = page == EMOJIS ? 8 : page == PANEL ? 3 : 10;
@@ -351,12 +360,12 @@ class KeyboardView extends View {
         startX = x;
         longUsed = cursorMode = false;
         if (pressed == null) return;
-        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+        buzz(HapticFeedbackConstants.KEYBOARD_TAP);
         if (pressed.code.equals(DEL)) {
             service.delete();
             handler.postDelayed(repeat, 380);
         } else {
-            handler.postDelayed(longPress, 320);
+            handler.postDelayed(longPress, 200 + Prefs.get(getContext(), Prefs.DELAY) * 4);
         }
         invalidate();
     }
